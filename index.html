@@ -39,9 +39,28 @@ html
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdC_d9_YNTQuBB4rx8tOKDqo2R8kRqge_74f_8zLh0OjfEVV34riM_SwVEowjOg3ZGYRaiC_76tsip/pub?output=csv";
     let videoDatabase = [];
 
-    function extractVideoID(url) {
-      const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/))([\w-]{11})/);
-      return match ? match[1] : url.trim();
+    function extractVideoID(rawUrl) {
+      if (!rawUrl) return "";
+      const cleanUrl = rawUrl.trim();
+      if (cleanUrl.length === 11 && !cleanUrl.includes("/")) return cleanUrl;
+
+      try {
+        const urlObj = new URL(cleanUrl.startsWith("http") ? cleanUrl : "https://" + cleanUrl);
+        if (urlObj.hostname.includes("youtu.be")) {
+          return urlObj.pathname.slice(1).split("/")[0].substring(0, 11);
+        }
+        if (urlObj.searchParams.has("v")) {
+          return urlObj.searchParams.get("v").substring(0, 11);
+        }
+        const pathParts = urlObj.pathname.split("/");
+        const shortsIndex = pathParts.indexOf("shorts");
+        if (shortsIndex !== -1 && pathParts[shortsIndex + 1]) {
+          return pathParts[shortsIndex + 1].substring(0, 11);
+        }
+      } catch (e) {
+        return "";
+      }
+      return "";
     }
 
     function populateDropdown(selectId, values, defaultText) {
