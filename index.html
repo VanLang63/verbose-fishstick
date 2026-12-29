@@ -21,7 +21,7 @@ html
 
   <label for="moodFilter">Category / Mood</label>
   <select id="moodFilter">
-    <option value="all">All</option>
+    <option value="all">All Categories</option>
   </select>
 
   <label for="maxVideos">Max Videos</label>
@@ -61,19 +61,22 @@ html
       try {
         const response = await fetch(SHEET_CSV_URL);
         const csvText = await response.text();
-        const rows = csvText.split("\n").slice(1);
+        const rows = csvText.split(/\r?\n/).slice(1);
 
         videoDatabase = rows
-          .map(row => row.split(","))
-          .filter(cols => cols.length >= 3 && cols[0].trim() !== "")
-          .map(cols => ({
-            id: extractVideoID(cols[0]),
-            title: cols[1].trim(),
-            mood: cols[2].trim().toLowerCase()
-          }));
+          .filter(row => row.trim() !== "")
+          .map(row => {
+            const cols = row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+            const clean = (str) => (str || "").replace(/^"|"$/g, "").trim();
+            return {
+              id: extractVideoID(clean(cols[0])),
+              title: clean(cols[1]),
+              mood: clean(cols[2]).toLowerCase()
+            };
+          })
+          .filter(video => video.id.length === 11);
 
         populateDropdown("moodFilter", videoDatabase.map(v => v.mood), "All Categories");
-
         status.innerText = `Ready (${videoDatabase.length} videos loaded)`;
       } catch (error) {
         status.innerText = "Error loading Google Sheet.";
@@ -95,16 +98,14 @@ html
         return;
       }
 
-      // Shuffle the matches
       for (let i = matches.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [matches[i], matches[j]] = [matches[j], matches[i]];
       }
 
-      // Slice down to the chosen Max Videos limit
       const ids = matches.slice(0, maxCount).map(video => video.id);
       status.innerText = `Launching ${ids.length} videos...`;
-      window.location.href = `https://youtube.com{ids.join(",")}`;
+      window.location.href = "https://youtube.com" + "/watch_videos?video_ids=" + ids.join(",");
     }
 
     loadDatabase();
