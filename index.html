@@ -4,7 +4,7 @@ html
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My YouTube Queue</title>
+  <title>Gmm Randomiser</title>
   <style>
     body { font-family: sans-serif; padding: 20px; max-width: 400px; margin: auto; background: #121212; color: #ffffff; }
     h2 { text-align: center; }
@@ -17,16 +17,19 @@ html
   </style>
 </head>
 <body>
-  <h2>My Queue Generator</h2>
+  <h2>Gmm Randomiser</h2>
 
-  <label for="moodFilter">Mood / Category</label>
+  <label for="moodFilter">Category / Mood</label>
   <select id="moodFilter">
     <option value="all">All</option>
   </select>
 
-  <label for="lengthFilter">Length</label>
-  <select id="lengthFilter">
-    <option value="all">Any Length</option>
+  <label for="maxVideos">Max Videos</label>
+  <select id="maxVideos">
+    <option value="5">5 Videos</option>
+    <option value="10" selected>10 Videos</option>
+    <option value="20">20 Videos</option>
+    <option value="50">50 Videos (Max)</option>
   </select>
 
   <button onclick="launchRandomQueue()">Open Random Queue</button>
@@ -41,7 +44,6 @@ html
       return match ? match[1] : url.trim();
     }
 
-    // Helper: Automatically fills a dropdown with unique values from your sheet
     function populateDropdown(selectId, values, defaultText) {
       const select = document.getElementById(selectId);
       select.innerHTML = `<option value="all">${defaultText}</option>`;
@@ -63,17 +65,14 @@ html
 
         videoDatabase = rows
           .map(row => row.split(","))
-          .filter(cols => cols.length >= 4 && cols[0].trim() !== "")
+          .filter(cols => cols.length >= 3 && cols[0].trim() !== "")
           .map(cols => ({
             id: extractVideoID(cols[0]),
             title: cols[1].trim(),
-            mood: cols[2].trim().toLowerCase(),
-            length: cols[3].trim().toLowerCase()
+            mood: cols[2].trim().toLowerCase()
           }));
 
-        // Build dropdowns automatically from your sheet
-        populateDropdown("moodFilter", videoDatabase.map(v => v.mood), "All Moods");
-        populateDropdown("lengthFilter", videoDatabase.map(v => v.length), "Any Length");
+        populateDropdown("moodFilter", videoDatabase.map(v => v.mood), "All Categories");
 
         status.innerText = `Ready (${videoDatabase.length} videos loaded)`;
       } catch (error) {
@@ -84,26 +83,26 @@ html
 
     function launchRandomQueue() {
       const selectedMood = document.getElementById("moodFilter").value;
-      const selectedLength = document.getElementById("lengthFilter").value;
+      const maxCount = parseInt(document.getElementById("maxVideos").value, 10);
       const status = document.getElementById("status");
 
       let matches = videoDatabase.filter(video => {
-        const moodMatch = (selectedMood === "all" || video.mood === selectedMood);
-        const lengthMatch = (selectedLength === "all" || video.length === selectedLength);
-        return moodMatch && lengthMatch;
+        return (selectedMood === "all" || video.mood === selectedMood);
       });
 
       if (matches.length === 0) {
-        status.innerText = "No videos match those filters.";
+        status.innerText = "No videos match that category.";
         return;
       }
 
+      // Shuffle the matches
       for (let i = matches.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [matches[i], matches[j]] = [matches[j], matches[i]];
       }
 
-      const ids = matches.slice(0, 50).map(video => video.id);
+      // Slice down to the chosen Max Videos limit
+      const ids = matches.slice(0, maxCount).map(video => video.id);
       status.innerText = `Launching ${ids.length} videos...`;
       window.location.href = `https://youtube.com{ids.join(",")}`;
     }
