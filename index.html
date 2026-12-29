@@ -11,6 +11,26 @@
     .logo { display: block; max-width: 140px; margin: 10px auto 5px auto; border-radius: 12px; }
     h2 { text-align: center; color: #ff6b00; letter-spacing: 0.5px; margin-top: 8px; }
     label { display: block; margin-top: 16px; font-size: 14px; font-weight: bold; color: #ff8c24; }
+    
+    .pill-container { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .pill {
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: bold;
+      border-radius: 20px;
+      background-color: #1a1a1a;
+      color: #ffffff;
+      border: 2px solid #ff6b00;
+      text-transform: capitalize;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.15s, color 0.15s;
+    }
+    .pill.active {
+      background-color: #ff6b00;
+      color: #0d0d0d;
+    }
+
     select {
       width: 100%;
       padding: 16px;
@@ -22,7 +42,6 @@
       color: #ffffff;
       border: 2px solid #ff6b00;
       box-sizing: border-box;
-      text-transform: capitalize;
       cursor: pointer;
       appearance: none;
       -webkit-appearance: none;
@@ -32,19 +51,19 @@
       background-size: 18px;
       padding-right: 45px;
     }
-    button { width: 100%; padding: 16px; margin-top: 24px; font-size: 16px; font-weight: bold; border-radius: 10px; background: #ff6b00; color: #0d0d0d; border: none; box-sizing: border-box; cursor: pointer; }
-    button:active { background: #e05e00; }
-    #status { text-align: center; margin-top: 16px; color: #cccccc; font-size: 1
+    .launch-btn { width: 100%; padding: 16px; margin-top: 24px; font-size: 16px; font-weight: bold; border-radius: 10px; background: #ff6b00; color: #0d0d0d; border: none; box-sizing: border-box; cursor: pointer; }
+    .launch-btn:active { background: #e05e00; }
+    #status { text-align: center; margin-top: 16px; color: #cccccc; font-size: 14px; }
   </style>
 </head>
 <body>
   <img src="logo.png" alt="GMM Logo" class="logo">
   <h2>GMM Randomiser</h2>
 
-  <label for="moodFilter">Category / Mood</label>
-  <select id="moodFilter">
-    <option value="all">All Categories</option>
-  </select>
+  <label>Categories / Moods (Tap to select multiple)</label>
+  <div id="categoryPills" class="pill-container">
+    <div class="pill active" data-value="all" onclick="toggleCategory(this)">All Categories</div>
+  </div>
 
   <label for="maxVideos">Max Videos</label>
   <select id="maxVideos">
@@ -55,12 +74,13 @@
     <option value="6">6 Videos</option>
   </select>
 
-  <button onclick="launchRandomQueue()">Open Random Queue</button>
+  <button class="launch-btn" onclick="launchRandomQueue()">Open Random Queue</button>
   <p id="status">Loading database...</p>
 
   <script>
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdC_d9_YNTQuBB4rx8tOKDqo2R8kRqge_74f_8zLh0OjfEVV34riM_SwVEowjOg3ZGYRaiC_76tsip/pub?output=csv";
     let videoDatabase = [];
+    let selectedCategories = new Set();
 
     function extractVideoID(rawUrl) {
       if (!rawUrl) return "";
@@ -86,15 +106,43 @@
       return "";
     }
 
-    function populateDropdown(selectId, values, defaultText) {
-      const select = document.getElementById(selectId);
-      select.innerHTML = `<option value="all">${defaultText}</option>`;
-      const uniqueValues = [...new Set(values)].filter(v => v !== "").sort();
-      uniqueValues.forEach(val => {
-        const option = document.createElement("option");
-        option.value = val;
-        option.innerText = val;
-        select.appendChild(option);
+    function toggleCategory(pillElement) {
+      const val = pillElement.getAttribute("data-value");
+      const allPill = document.querySelector('.pill[data-value="all"]');
+
+      if (val === "all") {
+        selectedCategories.clear();
+        document.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+        allPill.classList.add("active");
+        return;
+      }
+
+      if (selectedCategories.has(val)) {
+        selectedCategories.delete(val);
+        pillElement.classList.remove("active");
+      } else {
+        selectedCategories.add(val);
+        pillElement.classList.add("active");
+        allPill.classList.remove("active");
+      }
+
+      if (selectedCategories.size === 0) {
+        allPill.classList.add("active");
+      }
+    }
+
+    function populateCategoryPills(allTagArrays) {
+      const container = document.getElementById("categoryPills");
+      container.innerHTML = `<div class="pill active" data-value="all" onclick="toggleCategory(this)">All Categories</div>`;
+      
+      const uniqueTags = [...new Set(allTagArrays.flat())].filter(v => v !== "").sort();
+      uniqueTags.forEach(tag => {
+        const pill = document.createElement("div");
+        pill.className = "pill";
+        pill.setAttribute("data-value", tag);
+        pill.innerText = tag;
+        pill.onclick = function() { toggleCategory(this); };
+        container.appendChild(pill);
       });
     }
 
@@ -110,15 +158,20 @@
           .map(row => {
             const cols = row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
             const clean = (str) => (str || "").replace(/^"|"$/g, "").trim();
+            const tags = clean(cols[2])
+              .split(",")
+              .map(t => t.trim().toLowerCase())
+              .filter(t => t !== "");
+
             return {
               id: extractVideoID(clean(cols[0])),
               title: clean(cols[1]),
-              mood: clean(cols[2]).toLowerCase()
+              tags: tags
             };
           })
           .filter(video => video.id.length === 11);
 
-        populateDropdown("moodFilter", videoDatabase.map(v => v.mood), "All Categories");
+        populateCategoryPills(videoDatabase.map(v => v.tags));
         status.innerText = `Ready (${videoDatabase.length} videos loaded)`;
       } catch (error) {
         status.innerText = "Error loading Google Sheet.";
@@ -127,16 +180,16 @@
     }
 
     function launchRandomQueue() {
-      const selectedMood = document.getElementById("moodFilter").value;
       const maxCount = parseInt(document.getElementById("maxVideos").value, 10);
       const status = document.getElementById("status");
 
       let matches = videoDatabase.filter(video => {
-        return (selectedMood === "all" || video.mood === selectedMood);
+        if (selectedCategories.size === 0) return true;
+        return video.tags.some(tag => selectedCategories.has(tag));
       });
 
       if (matches.length === 0) {
-        status.innerText = "No videos match that category.";
+        status.innerText = "No videos match those categories.";
         return;
       }
 
