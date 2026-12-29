@@ -10,7 +10,7 @@ html
     h2 { text-align: center; }
     label { display: block; margin-top: 12px; font-size: 14px; color: #aaaaaa; }
     select, button { width: 100%; padding: 14px; margin-top: 6px; font-size: 16px; border-radius: 8px; border: none; box-sizing: border-box; }
-    select { background: #222222; color: #ffffff; }
+    select { background: #222222; color: #ffffff; text-transform: capitalize; }
     button { background: #ff0000; color: white; font-weight: bold; margin-top: 20px; cursor: pointer; }
     button:active { background: #cc0000; }
     #status { text-align: center; margin-top: 15px; color: #aaaaaa; }
@@ -19,41 +19,47 @@ html
 <body>
   <h2>My Queue Generator</h2>
 
-  <label for="moodFilter">Mood</label>
+  <label for="moodFilter">Mood / Category</label>
   <select id="moodFilter">
-    <option value="all">All Moods</option>
-    <option value="chill">Chill</option>
-    <option value="hype">Hype</option>
-    <option value="focus">Focus</option>
+    <option value="all">All</option>
   </select>
 
   <label for="lengthFilter">Length</label>
   <select id="lengthFilter">
     <option value="all">Any Length</option>
-    <option value="short">Short</option>
-    <option value="long">Long</option>
   </select>
 
   <button onclick="launchRandomQueue()">Open Random Queue</button>
   <p id="status">Loading database...</p>
 
   <script>
-    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdC_d9_YNTQuBB4rx8tOKDqo2R8kRqge_74f_8zLh0OjfEVV34riM_SwVEowjOg3ZGYRaiC_76tsip/pub?output=csv";
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQdC_d9_YNTQuBB4rx8tOKDqo2R8kRqge_74f_8zLh0OjfEVV34riM_SwVEowjOg3ZGYRaiC_76tsip/pubhtml";
     let videoDatabase = [];
 
-    // Helper: Extracts the 11-character video ID from any YouTube link
     function extractVideoID(url) {
       const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/))([\w-]{11})/);
       return match ? match[1] : url.trim();
     }
 
-    // 1. Fetch and parse the Google Sheet when the page loads
+    // Helper: Automatically fills a dropdown with unique values from your sheet
+    function populateDropdown(selectId, values, defaultText) {
+      const select = document.getElementById(selectId);
+      select.innerHTML = `<option value="all">${defaultText}</option>`;
+      const uniqueValues = [...new Set(values)].filter(v => v !== "").sort();
+      uniqueValues.forEach(val => {
+        const option = document.createElement("option");
+        option.value = val;
+        option.innerText = val;
+        select.appendChild(option);
+      });
+    }
+
     async function loadDatabase() {
       const status = document.getElementById("status");
       try {
         const response = await fetch(SHEET_CSV_URL);
         const csvText = await response.text();
-        const rows = csvText.split("\n").slice(1); // Skip header row
+        const rows = csvText.split("\n").slice(1);
 
         videoDatabase = rows
           .map(row => row.split(","))
@@ -65,6 +71,10 @@ html
             length: cols[3].trim().toLowerCase()
           }));
 
+        // Build dropdowns automatically from your sheet
+        populateDropdown("moodFilter", videoDatabase.map(v => v.mood), "All Moods");
+        populateDropdown("lengthFilter", videoDatabase.map(v => v.length), "Any Length");
+
         status.innerText = `Ready (${videoDatabase.length} videos loaded)`;
       } catch (error) {
         status.innerText = "Error loading Google Sheet.";
@@ -72,7 +82,6 @@ html
       }
     }
 
-    // 2. Filter, shuffle, and open in the YouTube app
     function launchRandomQueue() {
       const selectedMood = document.getElementById("moodFilter").value;
       const selectedLength = document.getElementById("lengthFilter").value;
