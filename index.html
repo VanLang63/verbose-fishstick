@@ -31,7 +31,6 @@
       color: #0d0d0d;
     }
 
-    /* Toggle Switch Styling */
     .toggle-row {
       display: flex;
       justify-content: space-between;
@@ -87,7 +86,7 @@
   <img src="logo.png" alt="GMM Logo" class="logo">
   <h2>GMM Randomiser</h2>
 
-  <label class="section-label">Categories (Tap to select multiple)</label>
+  <label class="section-label">Categories / Moods (Tap to select multiple)</label>
   <div id="categoryPills" class="pill-container">
     <div class="pill active" data-value="all" onclick="toggleCategory(this)">All Categories</div>
   </div>
@@ -139,6 +138,15 @@
         return "";
       }
       return "";
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
     }
 
     function toggleCategory(pillElement) {
@@ -223,23 +231,51 @@
       const excludeGuests = document.getElementById("noGuestsToggle").checked;
       const status = document.getElementById("status");
 
-      let matches = videoDatabase.filter(video => {
-        const categoryMatch = (selectedCategories.size === 0) || video.tags.some(tag => selectedCategories.has(tag));
-        const guestMatch = !excludeGuests || !video.hasGuest;
-        return categoryMatch && guestMatch;
-      });
+      // Step 1: Apply the guest filter across the database
+      const eligibleVideos = videoDatabase.filter(video => !excludeGuests || !video.hasGuest);
 
-      if (matches.length === 0) {
+      let chosenVideos = [];
+      const usedIds = new Set();
+
+      if (selectedCategories.size === 0) {
+        // "All Categories" selected: simply shuffle all eligible videos
+        chosenVideos = shuffleArray(eligibleVideos).slice(0, maxCount);
+      } else {
+        // Step 2: Guarantee 1 random video from each selected category (in random category order)
+        const shuffledCats = shuffleArray([...selectedCategories]);
+        for (const cat of shuffledCats) {
+          if (chosenVideos.length >= maxCount) break;
+          const catMatches = shuffleArray(
+            eligibleVideos.filter(v => v.tags.includes(cat) && !usedIds.has(v.id))
+          );
+          if (catMatches.length > 0) {
+            chosenVideos.push(catMatches[0]);
+            usedIds.add(catMatches[0].id);
+          }
+        }
+
+        // Step 3: Fill any remaining slots up to maxCount from all matching videos
+        if (chosenVideos.length < maxCount) {
+          const remainingPool = shuffleArray(
+            eligibleVideos.filter(v => !usedIds.has(v.id) && v.tags.some(tag => selectedCategories.has(tag)))
+          );
+          for (const vid of remainingPool) {
+            if (chosenVideos.length >= maxCount) break;
+            chosenVideos.push(vid);
+            usedIds.add(vid.id);
+          }
+        }
+
+        // Step 4: Final shuffle so the guaranteed picks are mixed in randomly
+        chosenVideos = shuffleArray(chosenVideos);
+      }
+
+      if (chosenVideos.length === 0) {
         status.innerText = "No videos match those filters.";
         return;
       }
 
-      for (let i = matches.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [matches[i], matches[j]] = [matches[j], matches[i]];
-      }
-
-      const ids = matches.slice(0, maxCount).map(video => video.id);
+      const ids = chosenVideos.map(video => video.id);
       status.innerText = `Launching ${ids.length} videos...`;
       window.location.href = "https://youtube.com" + "/watch_videos?video_ids=" + ids.join(",");
     }
